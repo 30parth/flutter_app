@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/bill.dart';
+import 'package:my_app/home.dart';
+import 'package:my_app/product.dart';
+import 'package:my_app/setting.dart';
 
 void main() {
   runApp(const MyApp());
@@ -27,6 +31,12 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   int _selectedIndex = 0;
+  final List<Widget> _pages = [
+    HomePage(),
+    ProductPage(),
+    BillPage(),
+    SettingPage(),
+  ];
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -34,16 +44,7 @@ class _MainPageState extends State<MainPage> {
         title: Text("My App"),
         backgroundColor: Theme.of(context).colorScheme.primary,
       ),
-      body: Center(
-        child: Text(
-          "My App",
-          style: TextStyle(
-            fontSize: 50,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      ),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
