@@ -1,15 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/services/auth_service.dart';
+import 'package:my_app/login_page.dart';
 
-class SettingPage extends StatefulWidget {
+class SettingPage extends StatelessWidget {
   const SettingPage({super.key});
 
-  @override
-  State<SettingPage> createState() => _SettingPageState();
-}
+  Future<void> _handleLogout(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Logout"),
+        content: const Text("Are you sure you want to logout?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Logout"),
+          ),
+        ],
+      ),
+    );
 
-class _SettingPageState extends State<SettingPage> {
+    if (confirm != true) return;
+
+    await AuthService.logout();
+
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Center(child: Text("The setting page is here!"));
+    return ListView(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.logout, color: Colors.red),
+          title: const Text("Logout", style: TextStyle(color: Colors.red)),
+          onTap: () => _handleLogout(context),
+        ),
+      ],
+    );
   }
 }

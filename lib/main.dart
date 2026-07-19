@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/services/auth_service.dart';
+import 'package:my_app/login_page.dart';
 import 'package:my_app/bill.dart';
 import 'package:my_app/home.dart';
 import 'package:my_app/product.dart';
@@ -18,7 +20,27 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
       ),
-      home: MainPage(),
+      home: const AuthGate(),
+    );
+  }
+}
+
+/// Decides whether to show LoginPage or MainPage based on a stored token.
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: AuthService.isLoggedIn(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return snapshot.data == true ? const MainPage() : const LoginPage();
+      },
     );
   }
 }
@@ -38,11 +60,12 @@ class _MainPageState extends State<MainPage> {
     BillPage(),
     SettingPage(),
   ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("My App"),
+        title: const Text("My App"),
         backgroundColor: Theme.of(context).colorScheme.primary,
       ),
       body: IndexedStack(index: _selectedIndex, children: _pages),
@@ -53,7 +76,7 @@ class _MainPageState extends State<MainPage> {
             _selectedIndex = index;
           });
         },
-        destinations: [
+        destinations: const [
           NavigationDestination(icon: Icon(Icons.home), label: "Home"),
           NavigationDestination(icon: Icon(Icons.shop_2), label: "Product"),
           NavigationDestination(icon: Icon(Icons.receipt_long), label: "Bill"),
@@ -65,16 +88,12 @@ class _MainPageState extends State<MainPage> {
           padding: EdgeInsets.zero,
           children: [
             ListTile(
-              title: Text('Products'),
-              onTap: () {
-                Navigator.pop(context);
-              },
+              title: const Text('Products'),
+              onTap: () => Navigator.pop(context),
             ),
             ListTile(
-              title: Text('Settings'),
-              onTap: () {
-                Navigator.pop(context);
-              },
+              title: const Text('Settings'),
+              onTap: () => Navigator.pop(context),
             ),
           ],
         ),
