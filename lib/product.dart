@@ -38,11 +38,19 @@ class _ProductPageState extends State<ProductPage> {
     });
   }
 
-  void _openAddProductSheet() {
+  // Shared bottom sheet for both Add and Edit
+  void _openProductForm({Map? existing}) {
     final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController();
-    final priceController = TextEditingController();
-    final qtyController = TextEditingController();
+    final nameController = TextEditingController(
+      text: existing?['name']?.toString() ?? '',
+    );
+    final priceController = TextEditingController(
+      text: existing?['price']?.toString() ?? '',
+    );
+    final descController = TextEditingController(
+      text: existing?['description']?.toString() ?? '',
+    );
+    final isEditing = existing != null;
 
     showModalBottomSheet(
       context: context,
@@ -69,9 +77,9 @@ class _ProductPageState extends State<ProductPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Add Product",
-                      style: TextStyle(
+                    Text(
+                      isEditing ? "Edit Product" : "Add Product",
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -96,24 +104,28 @@ class _ProductPageState extends State<ProductPage> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: priceController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       decoration: const InputDecoration(
                         labelText: "Price",
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? "Enter a price" : null,
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return "Enter a price";
+                        if (double.tryParse(v) == null)
+                          return "Enter a valid number";
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
-                      controller: qtyController,
-                      keyboardType: TextInputType.number,
+                      controller: descController,
+                      maxLines: 3,
                       decoration: const InputDecoration(
-                        labelText: "Quantity",
+                        labelText: "Description (optional)",
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? "Enter a quantity" : null,
                     ),
                     const SizedBox(height: 20),
                     SizedBox(
@@ -129,22 +141,33 @@ class _ProductPageState extends State<ProductPage> {
                                   errorMessage = null;
                                 });
 
-                                final result = await ProductService.addProduct(
-                                  name: nameController.text,
-                                  price: priceController.text,
-                                  qty: qtyController.text,
-                                );
+                                final result = isEditing
+                                    ? await ProductService.updateProduct(
+                                        id: existing['id'],
+                                        name: nameController.text,
+                                        price: priceController.text,
+                                        description: descController.text,
+                                      )
+                                    : await ProductService.addProduct(
+                                        name: nameController.text,
+                                        price: priceController.text,
+                                        description: descController.text,
+                                      );
 
                                 if (!context.mounted) return;
 
                                 if (result.success) {
                                   Navigator.pop(context);
-                                  _loadProducts(); // refresh the list
+                                  _loadProducts();
                                   ScaffoldMessenger.of(
                                     this.context,
                                   ).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Product added"),
+                                    SnackBar(
+                                      content: Text(
+                                        isEditing
+                                            ? "Product updated"
+                                            : "Product added",
+                                      ),
                                     ),
                                   );
                                 } else {
@@ -163,7 +186,7 @@ class _ProductPageState extends State<ProductPage> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text("Save"),
+                            : Text(isEditing ? "Update" : "Save"),
                       ),
                     ),
                   ],
@@ -176,12 +199,51 @@ class _ProductPageState extends State<ProductPage> {
     );
   }
 
+  Future<void> _confirmDelete(Map product) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Delete Product"),
+        content: Text(
+          "Are you sure you want to delete \"${product['name']}\"?",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Delete", style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final result = await ProductService.deleteProduct(product['id']);
+
+    if (!mounted) return;
+
+    if (result.success) {
+      _loadProducts();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Product deleted")));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.message ?? "Failed to delete")),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: RefreshIndicator(onRefresh: _loadProducts, child: _buildBody()),
       floatingActionButton: FloatingActionButton(
-        onPressed: _openAddProductSheet,
+        onPressed: () => _openProductForm(),
         child: const Icon(Icons.add),
       ),
     );
@@ -194,7 +256,6 @@ class _ProductPageState extends State<ProductPage> {
 
     if (_errorMessage != null) {
       return ListView(
-        // ListView so RefreshIndicator's pull-to-refresh still works on error
         children: [
           const SizedBox(height: 100),
           Icon(Icons.error_outline, color: Colors.red.shade300, size: 48),
@@ -224,10 +285,33 @@ class _ProductPageState extends State<ProductPage> {
       itemCount: _products.length,
       itemBuilder: (context, index) {
         final p = _products[index];
-        return ListTile(
-          title: Text(p["name"]?.toString() ?? ""),
-          subtitle: Text("Qty: ${p["qty"] ?? p["stock"] ?? '-'}"),
-          trailing: Text("₹${p["price"] ?? '-'}"),
+        return Dismissible(
+          key: ValueKey(p['id']),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            color: Colors.red,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: const Icon(Icons.delete, color: Colors.white),
+          ),
+          confirmDismiss: (_) async {
+            await _confirmDelete(p);
+            return false; // we handle removal via _loadProducts, not the swipe itself
+          },
+          child: ListTile(
+            title: Text(p["name"]?.toString() ?? ""),
+            subtitle:
+                p["description"] != null &&
+                    p["description"].toString().isNotEmpty
+                ? Text(
+                    p["description"].toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : null,
+            trailing: Text("₹${p["price"] ?? '-'}"),
+            onTap: () => _openProductForm(existing: p),
+          ),
         );
       },
     );

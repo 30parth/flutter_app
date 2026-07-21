@@ -5,7 +5,6 @@ import 'package:my_app/services/auth_service.dart';
 class ProductService {
   static const String baseUrl = "https://billing.solankiparth.info/api";
 
-  // Common headers used on every request, including auth token
   static Future<Map<String, String>> _headers() async {
     final token = await AuthService.getToken();
     return {
@@ -25,8 +24,7 @@ class ProductService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        // adjust this if your API wraps the list differently, e.g. data['data']
-        final List list = data is List ? data : (data['data'] ?? []);
+        final List list = data['data'] ?? [];
         return ProductResult(success: true, products: list);
       }
 
@@ -36,20 +34,70 @@ class ProductService {
     }
   }
 
-  // ---------- Create a product ----------
+  // ---------- Create ----------
   static Future<ProductResult> addProduct({
     required String name,
     required String price,
-    required String qty,
+    String? description,
   }) async {
     try {
       final response = await http.post(
         Uri.parse("$baseUrl/products"),
         headers: await _headers(),
-        body: jsonEncode({"name": name, "price": price, "qty": qty}),
+        body: jsonEncode({
+          "name": name,
+          "price": price,
+          "description": description,
+        }),
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        return ProductResult(success: true);
+      }
+
+      return ProductResult(success: false, message: _extractError(response));
+    } catch (e) {
+      return ProductResult(success: false, message: "Network error: $e");
+    }
+  }
+
+  // ---------- Update ----------
+  static Future<ProductResult> updateProduct({
+    required int id,
+    required String name,
+    required String price,
+    String? description,
+  }) async {
+    try {
+      final response = await http.put(
+        Uri.parse("$baseUrl/products/$id"),
+        headers: await _headers(),
+        body: jsonEncode({
+          "name": name,
+          "price": price,
+          "description": description,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return ProductResult(success: true);
+      }
+
+      return ProductResult(success: false, message: _extractError(response));
+    } catch (e) {
+      return ProductResult(success: false, message: "Network error: $e");
+    }
+  }
+
+  // ---------- Delete ----------
+  static Future<ProductResult> deleteProduct(int id) async {
+    try {
+      final response = await http.delete(
+        Uri.parse("$baseUrl/products/$id"),
+        headers: await _headers(),
+      );
+
+      if (response.statusCode == 200) {
         return ProductResult(success: true);
       }
 
