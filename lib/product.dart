@@ -298,19 +298,40 @@ class _ProductPageState extends State<ProductPage> {
             await _confirmDelete(p);
             return false; // we handle removal via _loadProducts, not the swipe itself
           },
-          child: ListTile(
-            title: Text(p["name"]?.toString() ?? ""),
-            subtitle:
-                p["description"] != null &&
-                    p["description"].toString().isNotEmpty
-                ? Text(
-                    p["description"].toString(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : null,
-            trailing: Text("₹${p["price"] ?? '-'}"),
-            onTap: () => _openProductForm(existing: p),
+          child: Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              title: Text(p["name"]?.toString() ?? ""),
+              subtitle:
+                  p["description"] != null &&
+                      p["description"].toString().isNotEmpty
+                  ? Text(
+                      p["description"].toString(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text("₹${p["price"] ?? '-'}"),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    onPressed: () => _confirmDelete(p),
+                  ),
+                ],
+              ),
+              onTap: () => _openProductForm(existing: p),
+            ),
           ),
         );
       },
