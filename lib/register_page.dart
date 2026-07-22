@@ -131,9 +131,12 @@ class _RegisterPageState extends State<RegisterPage> {
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) {
-                    if (v == null || v.isEmpty) return "Confirm your password";
-                    if (v != _passwordController.text)
+                    if (v == null || v.isEmpty) {
+                      return "Confirm your password";
+                    }
+                    if (v != _passwordController.text) {
                       return "Passwords don't match";
+                    }
                     return null;
                   },
                 ),

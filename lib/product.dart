@@ -112,9 +112,12 @@ class _ProductPageState extends State<ProductPage> {
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
-                        if (v == null || v.isEmpty) return "Enter a price";
-                        if (double.tryParse(v) == null)
+                        if (v == null || v.isEmpty) {
+                          return "Enter a price";
+                        }
+                        if (double.tryParse(v) == null) {
                           return "Enter a valid number";
+                        }
                         return null;
                       },
                     ),
@@ -160,7 +163,7 @@ class _ProductPageState extends State<ProductPage> {
                                   Navigator.pop(context);
                                   _loadProducts();
                                   ScaffoldMessenger.of(
-                                    this.context,
+                                    context,
                                   ).showSnackBar(
                                     SnackBar(
                                       content: Text(
@@ -227,7 +230,9 @@ class _ProductPageState extends State<ProductPage> {
     if (!mounted) return;
 
     if (result.success) {
-      _loadProducts();
+      setState(() {
+        _products.removeWhere((item) => item['id'] == product['id']);
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text("Product deleted")));
@@ -295,8 +300,48 @@ class _ProductPageState extends State<ProductPage> {
             child: const Icon(Icons.delete, color: Colors.white),
           ),
           confirmDismiss: (_) async {
-            await _confirmDelete(p);
-            return false; // we handle removal via _loadProducts, not the swipe itself
+            final confirm = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text("Delete Product"),
+                content: Text(
+                  "Are you sure you want to delete \"${p['name']}\"?",
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text("Cancel"),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text("Delete", style: TextStyle(color: Colors.red)),
+                  ),
+                ],
+              ),
+            );
+
+            if (confirm != true) return false;
+
+            final result = await ProductService.deleteProduct(p['id']);
+
+            if (!context.mounted) return false;
+
+            if (result.success) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("Product deleted")),
+              );
+              return true;
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(result.message ?? "Failed to delete")),
+              );
+              return false;
+            }
+          },
+          onDismissed: (_) {
+            setState(() {
+              _products.removeWhere((item) => item['id'] == p['id']);
+            });
           },
           child: Card(
             margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

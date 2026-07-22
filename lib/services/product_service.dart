@@ -63,7 +63,7 @@ class ProductService {
 
   // ---------- Update ----------
   static Future<ProductResult> updateProduct({
-    required int id,
+    required dynamic id,
     required String name,
     required String price,
     String? description,
@@ -90,7 +90,7 @@ class ProductService {
   }
 
   // ---------- Delete ----------
-  static Future<ProductResult> deleteProduct(int id) async {
+  static Future<ProductResult> deleteProduct(dynamic id) async {
     try {
       final response = await http.delete(
         Uri.parse("$baseUrl/products/$id"),
