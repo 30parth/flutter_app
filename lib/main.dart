@@ -23,7 +23,7 @@ class MyApp extends StatelessWidget {
       home: const AuthGate(),
     );
   }
-}
+} 
 
 /// Decides whether to show LoginPage or MainPage based on a stored token.
 class AuthGate extends StatelessWidget {
