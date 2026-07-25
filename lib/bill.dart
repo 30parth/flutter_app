@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:my_app/services/bill_service.dart';
+import 'package:my_app/services/product_service.dart';
+import 'package:my_app/components/product_dropdown.dart';
 
 class BillPage extends StatefulWidget {
   const BillPage({super.key});
@@ -20,7 +22,6 @@ class _BillPageState extends State<BillPage> {
   }
 
   Future<void> _loadBills() async {
-    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -39,223 +40,73 @@ class _BillPageState extends State<BillPage> {
     });
   }
 
-  String _formatDate(String? dateStr) {
-    if (dateStr == null || dateStr.isEmpty) return 'N/A';
-    try {
-      if (dateStr.length >= 10) {
-        final datePart = dateStr.substring(0, 10);
-        final parts = datePart.split('-');
-        if (parts.length == 3) {
-          return '${parts[2]}/${parts[1]}/${parts[0]}'; // DD/MM/YYYY
-        }
-        return datePart;
-      }
-    } catch (_) {}
-    return dateStr;
-  }
-
-  void _showBillDetails(Map b) {
-    final customerName = b['customer_name']?.toString() ?? 'Walk-in Customer';
-    final customerPhone = b['customer_phone']?.toString() ?? b['phone']?.toString() ?? '';
-    final billNumber = b['bill_number']?.toString() ?? b['invoice_no']?.toString() ?? 'ID: ${b['id'] ?? '-'}';
-    final billDate = _formatDate(b['bill_date']?.toString() ?? b['date']?.toString() ?? b['created_at']?.toString());
-    
-    final totalAmount = b['total_amount']?.toString() ?? b['total']?.toString() ?? b['grand_total']?.toString() ?? '0.00';
-    final tax = b['tax']?.toString() ?? b['tax_amount']?.toString() ?? '0.00';
-    final discount = b['discount']?.toString() ?? b['discount_amount']?.toString() ?? '0.00';
-    
-    // Attempt to extract bill items if they exist
-    final List items = b['items'] ?? b['products'] ?? b['details'] ?? [];
-
-    showModalBottomSheet(
+  Future<void> _confirmDelete(Map bill) async {
+    final confirm = await showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: const BoxDecoration(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      builder: (context) => AlertDialog(
+        title: const Text("Delete Bill"),
+        content: Text("Delete bill #${bill['bill_no']}?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header
-                Center(
-                  child: Container(
-                    width: 50,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  "Invoice Receipt",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 12),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      "₹$totalAmount",
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.green.shade700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                
-                // Bill Details Section
-                const Text("BILL DETAILS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                const SizedBox(height: 8),
-                _buildReceiptRow("Invoice No", billNumber),
-                _buildReceiptRow("Date", billDate),
-                _buildReceiptRow("Customer Name", customerName),
-                if (customerPhone.isNotEmpty) _buildReceiptRow("Phone Number", customerPhone),
-                const Divider(height: 24),
-
-                // Items Section
-                if (items.isNotEmpty) ...[
-                  const Text("ITEMS", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                  const SizedBox(height: 8),
-                  ...items.map((item) {
-                    final itemName = item['product_name']?.toString() ?? item['name']?.toString() ?? 'Product';
-                    final qty = item['quantity']?.toString() ?? item['qty']?.toString() ?? '1';
-                    final price = item['price']?.toString() ?? item['rate']?.toString() ?? '0.00';
-                    final itemTotal = (double.tryParse(qty) ?? 1) * (double.tryParse(price) ?? 0);
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              "$itemName x $qty",
-                              style: const TextStyle(fontWeight: FontWeight.w500),
-                            ),
-                          ),
-                          Text("₹${itemTotal.toStringAsFixed(2)}"),
-                        ],
-                      ),
-                    );
-                  }),
-                  const Divider(height: 24),
-                ],
-
-                // Summary Section
-                const Text("SUMMARY", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                const SizedBox(height: 8),
-                if (double.tryParse(discount) != null && double.parse(discount) > 0)
-                  _buildReceiptRow("Discount", "- ₹${double.parse(discount).toStringAsFixed(2)}", isNegative: true),
-                if (double.tryParse(tax) != null && double.parse(tax) > 0)
-                  _buildReceiptRow("Tax", "+ ₹${double.parse(tax).toStringAsFixed(2)}"),
-                
-                _buildReceiptRow(
-                  "Grand Total",
-                  "₹$totalAmount",
-                  isBold: true,
-                ),
-                const SizedBox(height: 24),
-                
-                // Actions
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text("Close", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildReceiptRow(String label, String value, {bool isBold = false, bool isNegative = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: isBold ? Colors.black : Colors.grey.shade700,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-              color: isNegative ? Colors.red : (isBold ? Colors.green.shade800 : Colors.black),
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Delete", style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
+
+    if (confirm != true) return;
+
+    final result = await BillService.deleteBill(bill['id']);
+    if (!mounted) return;
+
+    if (result.success) {
+      _loadBills();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Bill deleted")));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.message ?? "Failed to delete")),
+      );
+    }
+  }
+
+  void _openBillForm({Map? existing}) async {
+    final saved = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BillFormPage(existing: existing)),
+    );
+    if (saved == true) _loadBills();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: _loadBills,
-        color: Colors.green,
-        child: _buildBody(),
+      body: RefreshIndicator(onRefresh: _loadBills, child: _buildBody()),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _openBillForm(),
+        child: const Icon(Icons.add),
       ),
     );
   }
 
   Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.green),
-      );
-    }
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
 
     if (_errorMessage != null) {
       return ListView(
         children: [
           const SizedBox(height: 100),
-          Icon(Icons.error_outline, color: Colors.red.shade300, size: 48),
-          const SizedBox(height: 12),
-          Center(
-            child: Text(
-              _errorMessage!,
-              style: const TextStyle(fontSize: 16),
-              textAlign: TextAlign.center,
-            ),
-          ),
+          Center(child: Text(_errorMessage!, textAlign: TextAlign.center)),
           const SizedBox(height: 12),
           Center(
             child: TextButton(
               onPressed: _loadBills,
-              style: TextButton.styleFrom(foregroundColor: Colors.green),
               child: const Text("Retry"),
             ),
           ),
@@ -265,79 +116,35 @@ class _BillPageState extends State<BillPage> {
 
     if (_bills.isEmpty) {
       return ListView(
-        children: [
-          const SizedBox(height: 150),
-          Icon(Icons.receipt_outlined, color: Colors.grey.shade400, size: 64),
-          const SizedBox(height: 16),
-          const Center(
-            child: Text(
-              "No bills generated yet",
-              style: TextStyle(fontSize: 16, color: Colors.grey, fontWeight: FontWeight.w500),
-            ),
-          ),
+        children: const [
+          SizedBox(height: 150),
+          Center(child: Text("No bills yet")),
         ],
       );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: _bills.length,
       itemBuilder: (context, index) {
         final b = _bills[index];
-        final customerName = b['customer_name']?.toString() ?? 'Walk-in Customer';
-        final billNumber = b['bill_number']?.toString() ?? b['invoice_no']?.toString() ?? 'ID: ${b['id'] ?? '-'}';
-        final billDate = _formatDate(b['bill_date']?.toString() ?? b['date']?.toString() ?? b['created_at']?.toString());
-        final totalAmount = b['total_amount']?.toString() ?? b['total']?.toString() ?? b['grand_total']?.toString() ?? '0.00';
-
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.grey.shade200),
+        return Dismissible(
+          key: ValueKey(b['id']),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            color: Colors.red,
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: const Icon(Icons.delete, color: Colors.white),
           ),
+          confirmDismiss: (_) async {
+            await _confirmDelete(b);
+            return false;
+          },
           child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            leading: CircleAvatar(
-              backgroundColor: Colors.green.shade50,
-              child: Icon(Icons.receipt_long, color: Colors.green.shade700),
-            ),
-            title: Text(
-              customerName,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Bill No: $billNumber",
-                    style: const TextStyle(color: Colors.black87),
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(Icons.calendar_today, size: 12, color: Colors.grey.shade600),
-                      const SizedBox(width: 4),
-                      Text(
-                        billDate,
-                        style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            trailing: Text(
-              "₹$totalAmount",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.green.shade800,
-              ),
-            ),
-            onTap: () => _showBillDetails(b),
+            title: Text("#${b['bill_no']} — ${b['customer_name']}"),
+            subtitle: Text(b['date']?.toString() ?? ""),
+            trailing: Text("₹${b['total']}"),
+            onTap: () => _openBillForm(existing: b),
           ),
         );
       },
@@ -345,3 +152,408 @@ class _BillPageState extends State<BillPage> {
   }
 }
 
+// ---------------- Bill Add/Edit Form ----------------
+
+class BillFormPage extends StatefulWidget {
+  final Map? existing;
+  const BillFormPage({super.key, this.existing});
+
+  @override
+  State<BillFormPage> createState() => _BillFormPageState();
+}
+
+class _BillFormPageState extends State<BillFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  late TextEditingController _dateController;
+  late TextEditingController _billNoController;
+  late TextEditingController _customerController;
+  late TextEditingController _contactController;
+  late TextEditingController _notesController;
+
+  List _availableProducts = [];
+  List<Map<String, dynamic>> _lineItems =
+      []; // each: {product_id, name, unit, size, price, qty, total}
+  bool _isSaving = false;
+  bool _isLoadingProducts = true;
+  String? _errorMessage;
+
+  bool get isEditing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _dateController = TextEditingController(
+      text:
+          e?['date']?.toString() ??
+          DateTime.now().toIso8601String().split('T').first,
+    );
+    _billNoController = TextEditingController(
+      text: e?['bill_no']?.toString() ?? '',
+    );
+    _customerController = TextEditingController(
+      text: e?['customer_name']?.toString() ?? '',
+    );
+    _contactController = TextEditingController(
+      text: e?['contact_number']?.toString() ?? '',
+    );
+    _notesController = TextEditingController(
+      text: e?['notes']?.toString() ?? '',
+    );
+
+    if (e != null && e['bill_products'] != null) {
+      _lineItems = List<Map<String, dynamic>>.from(
+        (e['bill_products'] as List).map(
+          (bp) => {
+            'product_id': bp['product_id'],
+            'name': bp['product']?['name'] ?? '',
+            'unit': bp['unit'],
+            'size': bp['size'],
+            'price': bp['price'].toString(),
+            'total': bp['total'].toString(),
+          },
+        ),
+      );
+    }
+
+    _loadProducts();
+  }
+
+  Future<void> _loadProducts() async {
+    final result = await ProductService.getProducts();
+    if (!mounted) return;
+    setState(() {
+      _isLoadingProducts = false;
+      _availableProducts = result.products ?? [];
+    });
+  }
+
+  void _addLineItem() {
+    if (_availableProducts.isEmpty) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        Map? selectedProduct = _availableProducts.first;
+        final unitController = TextEditingController();
+        final sizeController = TextEditingController();
+        final priceController = TextEditingController(
+          text: selectedProduct?['price']?.toString() ?? '',
+        );
+
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "Add Item",
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  ProductDropdown(
+                    value: selectedProduct,
+                    onChanged: (v) {
+                      setSheetState(() {
+                        selectedProduct = v;
+                        if (v != null) {
+                          priceController.text = v['price']?.toString() ?? '';
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: unitController,
+                    decoration: const InputDecoration(
+                      labelText: "Unit (e.g. pcs, kg)",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: sizeController,
+                    decoration: const InputDecoration(
+                      labelText: "Size / Qty",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: priceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: "Price",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final price =
+                            double.tryParse(priceController.text) ?? 0;
+                        if (selectedProduct == null || price <= 0) return;
+
+                        setState(() {
+                          _lineItems.add({
+                            'product_id': selectedProduct!['id'],
+                            'name': selectedProduct!['name'],
+                            'unit': unitController.text,
+                            'size': sizeController.text,
+                            'price': price.toString(),
+                            'total': price.toString(), // adjust if size represents quantity to multiply
+                          });
+                        });
+
+                        Navigator.pop(context);
+                      },
+                      child: const Text("Add"),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  double get _grandTotal => _lineItems.fold(
+    0.0,
+    (sum, item) => sum + (double.tryParse(item['total'].toString()) ?? 0),
+  );
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_lineItems.isEmpty) {
+      setState(() => _errorMessage = "Add at least one product");
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    final result = await BillService.saveBill(
+      id: isEditing ? widget.existing!['id'] : null,
+      date: _dateController.text,
+      billNo: _billNoController.text,
+      customerName: _customerController.text,
+      contactNumber: _contactController.text,
+      notes: _notesController.text,
+      products: _lineItems
+          .map(
+            (item) => {
+              'product_id': item['product_id'],
+              'unit': item['unit'],
+              'size': item['size'],
+              'price': double.tryParse(item['price'].toString()) ?? 0,
+              'total': double.tryParse(item['total'].toString()) ?? 0,
+            },
+          )
+          .toList(),
+    );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (result.success) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _errorMessage = result.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(isEditing ? "Edit Bill" : "New Bill")),
+      body: _isLoadingProducts
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_errorMessage != null) ...[
+                      Text(
+                        _errorMessage!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextFormField(
+                      controller: _billNoController,
+                      decoration: const InputDecoration(
+                        labelText: "Bill No.",
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? "Required" : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _dateController,
+                      decoration: const InputDecoration(
+                        labelText: "Date (YYYY-MM-DD)",
+                        border: OutlineInputBorder(),
+                      ),
+                      readOnly: true,
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: DateTime.now(),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) {
+                          _dateController.text = picked
+                              .toIso8601String()
+                              .split('T')
+                              .first;
+                        }
+                      },
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? "Required" : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _customerController,
+                      decoration: const InputDecoration(
+                        labelText: "Customer Name",
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? "Required" : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _contactController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: "Contact Number",
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: "Notes",
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        const Text(
+                          "Items",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _addLineItem,
+                          icon: const Icon(Icons.add),
+                          label: const Text("Add Item"),
+                        ),
+                      ],
+                    ),
+                    if (_lineItems.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text("No items added yet"),
+                      )
+                    else
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _lineItems.length,
+                        itemBuilder: (context, index) {
+                          final item = _lineItems[index];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(item['name']),
+                            subtitle: Text(
+                              "${item['unit'] ?? ''} ${item['size'] ?? ''}"
+                                  .trim(),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text("₹${item['total']}"),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () => setState(
+                                    () => _lineItems.removeAt(index),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    const Divider(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Total",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          "₹${_grandTotal.toStringAsFixed(2)}",
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    ElevatedButton(
+                      onPressed: _isSaving ? null : _save,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.all(14),
+                      ),
+                      child: _isSaving
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(isEditing ? "Update Bill" : "Save Bill"),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
